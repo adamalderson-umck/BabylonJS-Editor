@@ -1,11 +1,11 @@
 import { readJSON } from "fs-extra";
 import { platform, arch } from "os";
-import { autoUpdater } from "electron-updater";
 import { basename, dirname, join } from "path/posix";
 import { BrowserWindow, app, globalShortcut, ipcMain, nativeTheme } from "electron";
 
 import "dotenv/config";
 
+import { takeExternalMcpConnection, type IExternalMcpConnection } from "./mcp/external";
 import { getFilePathArgument } from "./tools/process";
 
 import { setupEditorMenu } from "./editor/menu";
@@ -25,6 +25,9 @@ import "./electron/assimp/assimpjs";
 import "./electron/events/export";
 import "./electron/protocol";
 import "./electron/oauth";
+
+// Bind external automation only to the project explicitly opened at launch.
+const externalMcp = takeExternalMcpConnection(process.env);
 
 try {
 	if (!app.isPackaged) {
@@ -57,12 +60,10 @@ app.addListener("ready", async () => {
 
 	const filePath = getFilePathArgument(process.argv);
 	if (filePath) {
-		await openProject(filePath);
+		await openProject(filePath, externalMcp);
 	} else {
 		await openDashboard();
 	}
-
-	autoUpdater.checkForUpdatesAndNotify();
 
 	try {
 		if (app.isPackaged) {
@@ -162,7 +163,7 @@ ipcMain.on("dashboard:update-projects", () => {
 
 const openedProjects: string[] = [];
 
-async function openProject(filePath: string): Promise<void> {
+async function openProject(filePath: string, connection?: IExternalMcpConnection): Promise<void> {
 	if (openedProjects.includes(filePath)) {
 		return;
 	}
@@ -195,11 +196,11 @@ async function openProject(filePath: string): Promise<void> {
 	}
 
 	if (filePath) {
-		window.webContents.send("editor:open", filePath);
+		window.webContents.send("editor:open", filePath, connection);
 		window.webContents.send("editor:path", join(app.getAppPath()));
 
 		window.webContents.on("did-finish-load", () => {
-			window.webContents.send("editor:open", filePath);
+			window.webContents.send("editor:open", filePath, connection);
 			window.webContents.send("editor:path", join(app.getAppPath()));
 		});
 	}

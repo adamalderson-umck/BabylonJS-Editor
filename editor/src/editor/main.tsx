@@ -18,7 +18,8 @@ import { saveProject } from "../project/save/save";
 import { removeAgentData } from "../project/agent-data";
 import { onProjectConfigurationChangedObservable, projectConfiguration } from "../project/configuration";
 
-// import { initializeMcpServer } from "../mcp/mcp";
+import type { IExternalMcpConnection } from "../mcp/external";
+import type { IEditorMcpServer } from "../mcp/mcp";
 
 import { loadProject } from "../project/load/load";
 import { startProjectDevProcess } from "../project/run";
@@ -259,7 +260,8 @@ export class Editor extends Component<IEditorProps, IEditorState> {
 		ipcRenderer.on("editor:edit-preferences", () => this.setState({ editPreferences: true }));
 		ipcRenderer.on("editor:generate-project", () => this.setState({ generateProject: true }));
 
-		ipcRenderer.on("editor:open", (_, path) => this.openProject(join(path)));
+		ipcRenderer.on("editor:open", (_, path, connection?: IExternalMcpConnection) => this.openProject(join(path), connection));
+		window.addEventListener("unload", () => void this._stopExternalMcp(), { once: true });
 
 		ipcRenderer.on("editor:quit-app", () => this.quitApp());
 		ipcRenderer.on("editor:close-window", () => this.close());
@@ -292,11 +294,7 @@ export class Editor extends Component<IEditorProps, IEditorState> {
 		// Ready
 		ipcRenderer.send("editor:ready");
 
-		// Start the MCP server once the layout/preview scene is ready.
 		await waitUntil(() => this.layout?.preview?.scene);
-
-		// Initialize the MCP server to allow communication between the editor and AI agents
-		// initializeMcpServer(this);
 
 		// Undo/redo
 		if (isDarwin()) {
@@ -324,11 +322,23 @@ export class Editor extends Component<IEditorProps, IEditorState> {
 		this.updateMenu();
 	}
 
+	private _externalMcp?: Promise<IEditorMcpServer | undefined>;
+	private _projectGeneration = 0;
+
+	private async _stopExternalMcp(): Promise<void> {
+		const pending = this._externalMcp;
+		this._externalMcp = undefined;
+		const server = await pending;
+		await server?.close();
+	}
+
 	/**
 	 * Opens the project located at the given absolute path.
 	 * @param absolutePath defines the absolute path to the project to open.
 	 */
-	public async openProject(absolutePath: string): Promise<void> {
+	public async openProject(absolutePath: string, connection?: IExternalMcpConnection): Promise<void> {
+		const generation = ++this._projectGeneration;
+		await this._stopExternalMcp();
 		await waitUntil(() => this.layout.preview.scene && this.path);
 
 		ipcRenderer.send("editor:maximize-window");
@@ -350,6 +360,16 @@ export class Editor extends Component<IEditorProps, IEditorState> {
 		onProjectConfigurationChangedObservable.notifyObservers(projectConfiguration);
 
 		await loadProject(this, absolutePath);
+
+		if (connection && generation === this._projectGeneration) {
+			this._externalMcp = import("../mcp/mcp")
+				.then(({ startMcpServer }) => startMcpServer(this, connection))
+				.catch(() => {
+					this.layout.console.error("External MCP could not start. Check whether the requested port is available.");
+					return undefined;
+				});
+			await this._externalMcp;
+		}
 	}
 
 	/**

@@ -1,5 +1,7 @@
 # Babylon.js Editor 5
 
+> This fork adds [opt-in external MCP access](EXTERNAL-MCP.md) and disables automatic editor updates.
+
 **Focus more on creating and less on coding.**
 
 ## Introduction

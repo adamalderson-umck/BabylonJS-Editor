@@ -1,11 +1,7 @@
-import { resolve } from "path";
 import { app, ipcMain, shell } from "electron";
 
-if (process.defaultApp) {
-	if (process.argv.length >= 2) {
-		app.setAsDefaultProtocolClient("babylonjs-editor", process.execPath, [resolve(process.argv[1])]);
-	}
-} else {
+// Running a checkout must not replace the installed editor's URL handler.
+if (app.isPackaged) {
 	app.setAsDefaultProtocolClient("babylonjs-editor");
 }
 
