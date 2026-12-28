@@ -13,6 +13,7 @@ dotEnv.config();
 const args = yargs(process.argv.slice(2));
 
 const architecture = arch();
+const localWindows = platform() === "win32" && args.localMcp === true;
 
 function build({ x64, arm64 } = options) {
 	return Builder.build({
@@ -21,6 +22,8 @@ function build({ x64, arm64 } = options) {
 		projectDir: "./editor",
 		config: {
 			protocols: packageJson.build.protocols,
+			// Use the bundled Windows x64 prebuilds without rebuilding unrelated plugin dependencies.
+			...(localWindows ? { npmRebuild: false } : {}),
 			publish: {
 				provider: "generic",
 				url: `https://babylonjs-editor.fra1.cdn.digitaloceanspaces.com/updates/${platform() === "darwin" && architecture === "x64" ? "x64/" : ""}`,
@@ -35,7 +38,8 @@ function build({ x64, arm64 } = options) {
 							identity: args.noSign ? null : undefined,
 						},
 			win: {
-				target: "nsis",
+				target: localWindows ? "dir" : "nsis",
+				...(localWindows ? { signAndEditExecutable: false } : {}),
 				verifyUpdateCodeSignature: false,
 				forceCodeSigning: args.noSign ? false : true,
 				signtoolOptions: args.noSign
@@ -57,7 +61,7 @@ function build({ x64, arm64 } = options) {
 					name: "Babylon.js Editor Project",
 				},
 			],
-			appId: "com.babylonjs.editor",
+			appId: localWindows ? "com.babylonjs.editor.externalmcp" : "com.babylonjs.editor",
 			productName: "BabylonJS Editor",
 			icon: "./icons/babylonjs_icon",
 			directories: {
@@ -72,7 +76,7 @@ function build({ x64, arm64 } = options) {
 			},
 			asar: true,
 			compression: "normal",
-			extraFiles: ["bin/**", "templates/**"],
+			extraFiles: ["bin/**", "templates/**", ...(localWindows ? ["External-MCP.ps1", "External-MCP.cjs", "icons/babylonjs_icon.ico"] : [])],
 			files: ["./build/**", "./fonts/**", "./assets/**", "./index.html"],
 			asarUnpack: ["**/node_modules/sharp/**/*", "**/node_modules/@img/**/*", "build/mcp/**/*", "build/assistant/**/*"],
 		},

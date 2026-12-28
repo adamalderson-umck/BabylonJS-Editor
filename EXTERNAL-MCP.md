@@ -18,6 +18,38 @@ yarn workspace babylonjs-editor test
 
 The workspace setup steps remove shadow copies of older packages so TypeScript resolves this checkout's editor and tools. This procedure validates a source build. Installer packaging and signing have separate prerequisites.
 
+## Local Windows x64 package
+
+After the source build, put the Windows versions of `ffmpeg.exe`, `ffplay.exe`, and `ffprobe.exe` in the ignored `editor/bin/` directory for media features. Use the binaries from your existing installation or a compatible distribution. Run this command at the repository root on Windows x64.
+
+```powershell
+node build.mjs --noSign --x64 --localMcp
+```
+
+This clears the previous packaging output and builds an unsigned application directory at `editor/electron-packages/win-unpacked`. It uses the shipped native prebuilds and skips executable signing and resource editing. The editor icon is included separately. Copy the whole directory to a permanent per-user location such as `%LOCALAPPDATA%\Programs\BabylonJS Editor MCP`. Keep the application separate from the checkout.
+
+From the installed directory, initialize the local connection once under the Windows account that runs Codex and the editor.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -File .\External-MCP.ps1 -Initialize
+```
+
+The launcher stores a random loopback port and a Windows-protected token in `%LOCALAPPDATA%\BabylonJS Editor MCP\connection.json`. Keep that file outside Git. Upgrades reuse it. The two launch modes are independent.
+
+- Run `BabylonJS Editor.exe` for the normal dashboard without external access.
+- Run `powershell.exe -NoProfile -STA -File .\External-MCP.ps1` to select a trusted project, or supply `-Project` with its absolute path. This mode uses a separate editor profile. Close the previous MCP editor before connecting another project. A connected client can run editor scripts and modify the scene.
+
+Configure the Codex stdio server with absolute paths. Replace the sample username and Node path as needed. Set the working directory to the installed application so that the bridge does not retain a handle to the current project. Restart Codex after changing the registration.
+
+```toml
+[mcp_servers.babylonjs-editor]
+command = 'C:\Program Files\nodejs\node.exe'
+args = ['C:\Users\YOUR_ACCOUNT\AppData\Local\Programs\BabylonJS Editor MCP\External-MCP.cjs']
+cwd = 'C:\Users\YOUR_ACCOUNT\AppData\Local\Programs\BabylonJS Editor MCP'
+```
+
+The Node launcher reads the protected local settings through Windows PowerShell and passes them to the packaged MCP bridge. Keep the token out of the Codex configuration. Verify the connection using the scene check below before retiring an older installation.
+
 ## Run a trusted project with an external client
 
 An ordinary launch keeps external access off. Start an editor process with a project file on the command line and `BABYLONJS_EDITOR_MCP_CONNECTION` set to JSON containing a TCP port (1–65535) and a random 32-byte token encoded as 64 hexadecimal characters. The legacy `BABYLON_CODEX_TEST_CONNECTION` variable works when the new one is absent. The editor consumes both variables at startup. Invalid settings leave the external listener disabled.
